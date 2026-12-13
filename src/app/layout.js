@@ -1,6 +1,8 @@
 import { Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import "./globals.css";
+import Footer from "@/components/shared/Footer";
+import Navbar from "@/components/shared/Navbar";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -54,11 +56,13 @@ export default function RootLayout({ children }) {
           }}
         />
 
-        {/* Navbar will be mounted here in Phase 3 */}
+
+
+        <Navbar />
 
         <main className="flex-1">{children}</main>
 
-        {/* Footer will be mounted here in Phase 3 */}
+        <Footer />
       </body>
     </html>
   );
