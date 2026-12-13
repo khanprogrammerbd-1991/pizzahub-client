@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Clock, Pizza, Star } from "lucide-react";
 
@@ -78,12 +79,13 @@ export default function FeaturedPizzas({ pizzas = [] }) {
             >
               {/* Visual Header (Safe HTTPS Image or Clean Icon Placeholder) */}
               {hasSafeImage ? (
-                <figure className="h-44 w-full bg-base-300 overflow-hidden">
-                  <img
+                <figure className="relative h-44 w-full bg-base-300 overflow-hidden">
+                  <Image
                     src={pizza.image}
                     alt={pizza.name}
-                    loading="lazy"
-                    className="w-full h-full object-cover"
+                    fill
+                    sizes="(min-width: 768px) 33vw, 100vw"
+                    className="object-cover"
                   />
                 </figure>
               ) : (
