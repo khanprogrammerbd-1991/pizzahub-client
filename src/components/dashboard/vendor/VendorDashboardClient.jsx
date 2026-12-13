@@ -37,7 +37,11 @@ export default function VendorDashboardClient() {
   }, []);
 
   useEffect(() => {
-    loadVendorData();
+    const timeoutId = setTimeout(() => {
+      loadVendorData();
+    }, 0);
+
+    return () => clearTimeout(timeoutId);
   }, [loadVendorData]);
 
   const activeOrdersCount = orders.filter(
