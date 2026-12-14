@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import VendorPremiumBanner from "./VendorPremiumBanner";
 import {
   ChefHat,
   DollarSign,
@@ -14,7 +15,7 @@ import VendorOrdersManager from "./VendorOrdersManager";
 import VendorMenuManager from "./VendorMenuManager";
 import AddPizzaForm from "./AddPizzaForm";
 
-export default function VendorDashboardClient() {
+export default function VendorDashboardClient({ user }) {
   const [activeTab, setActiveTab] = useState("orders");
   const [menuItems, setMenuItems] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -54,6 +55,7 @@ export default function VendorDashboardClient() {
 
   return (
     <div className="space-y-8">
+      <VendorPremiumBanner subscriptionPlan={user?.subscriptionPlan} />
       {/* KPI Stats Row */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card bg-base-200 border border-base-300 p-5 flex flex-row items-center justify-between">

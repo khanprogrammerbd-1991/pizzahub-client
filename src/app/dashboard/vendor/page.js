@@ -19,5 +19,5 @@ export default function VendorDashboardPage() {
     return null;
   }
 
-  return <VendorDashboardClient />;
+  return <VendorDashboardClient user={session.user} />;
 }

@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import {
   CheckCircle2,
   Clock,
+  CreditCard,
   Loader2,
   MapPin,
   Package,
@@ -49,6 +50,7 @@ export default function CustomerDashboardClient() {
   const [orders, setOrders] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState("");
+  const [payingOrderId, setPayingOrderId] = useState("");
 
   const fetchMyOrders = useCallback(async () => {
     try {
@@ -62,25 +64,38 @@ export default function CustomerDashboardClient() {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    const fetchOrdersTimeout = window.setTimeout(() => {
+      fetchMyOrders();
+    }, 0);
 
-    const loadOrders = async () => {
-      try {
-        const res = await secureFetch("/api/orders/my-orders");
-        if (isMounted) setOrders(res.data || []);
-      } catch (err) {
-        if (isMounted) toast.error(err.message || "Failed to load your orders.");
-      } finally {
-        if (isMounted) setIsLoading(false);
+    // Notify user if they returned from Stripe Checkout by clicking Back/Cancel
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("payment") === "cancelled") {
+      toast("Checkout cancelled. You can complete payment anytime.", {
+        icon: "ℹ️",
+      });
+      window.history.replaceState({}, "", "/dashboard/customer");
+    }
+  }, [fetchMyOrders]);
+
+  const handlePayNow = async (orderId) => {
+    setPayingOrderId(orderId);
+    try {
+      const res = await secureFetch("/api/payments/create-order-checkout", {
+        method: "POST",
+        body: JSON.stringify({ orderId }),
+      });
+
+      if (res.url && res.url.startsWith("https://")) {
+        window.location.assign(res.url);
+      } else {
+        throw new Error("Invalid checkout URL returned by server.");
       }
-    };
-
-    loadOrders();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    } catch (err) {
+      toast.error(err.message || "Unable to start Stripe Checkout.");
+      setPayingOrderId("");
+    }
+  };
 
   const handleCancelOrder = async (orderId) => {
     const confirmed = window.confirm(
@@ -143,7 +158,7 @@ export default function CustomerDashboardClient() {
         <div className="card bg-base-200 border border-base-300 p-5 flex flex-row items-center justify-between">
           <div>
             <p className="text-xs font-bold uppercase text-base-content/60">
-              Total Spent
+              Total Ordered
             </p>
             <p className="text-2xl font-extrabold text-accent mt-1">
               ${totalSpent.toFixed(2)}
@@ -160,7 +175,7 @@ export default function CustomerDashboardClient() {
         <div>
           <h2 className="text-xl font-extrabold">My Pizza Orders</h2>
           <p className="text-xs sm:text-sm text-base-content/70">
-            Track live kitchen status or cancel pending orders before prep begins.
+            Pay securely with Stripe or track live oven-to-doorstep status.
           </p>
         </div>
 
@@ -199,6 +214,8 @@ export default function CustomerDashboardClient() {
           {orders.map((order) => {
             const statusInfo =
               STATUS_CONFIG[order.status] || STATUS_CONFIG.pending;
+            const isPaid = order.paymentStatus === "paid";
+            const canPay = !isPaid && order.status !== "cancelled";
 
             return (
               <article
@@ -219,6 +236,17 @@ export default function CustomerDashboardClient() {
                       >
                         {statusInfo.label}
                       </span>
+                      {isPaid ? (
+                        <span className="badge badge-accent badge-sm font-bold uppercase">
+                          Paid
+                        </span>
+                      ) : (
+                        order.status !== "cancelled" && (
+                          <span className="badge badge-ghost badge-sm font-semibold uppercase">
+                            Unpaid
+                          </span>
+                        )
+                      )}
                     </div>
 
                     <p className="text-xs sm:text-sm text-base-content/75 flex items-center gap-1.5">
@@ -234,9 +262,9 @@ export default function CustomerDashboardClient() {
                     </p>
                   </div>
 
-                  {/* Right: Price & Pending Cancel Button */}
-                  <div className="flex items-center justify-between md:justify-end gap-4 pt-3 md:pt-0 border-t md:border-t-0 border-base-300">
-                    <div className="text-left md:text-right">
+                  {/* Right: Price, Pay Now & Cancel Actions */}
+                  <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 pt-3 md:pt-0 border-t md:border-t-0 border-base-300">
+                    <div className="text-left md:text-right mr-1">
                       <span className="text-xs text-base-content/60 block">
                         Order Total
                       </span>
@@ -245,7 +273,28 @@ export default function CustomerDashboardClient() {
                       </span>
                     </div>
 
-                    {order.status === "pending" && (
+                    {canPay && (
+                      <button
+                        type="button"
+                        disabled={payingOrderId === order._id}
+                        onClick={() => handlePayNow(order._id)}
+                        className="btn btn-primary btn-sm font-bold gap-1.5"
+                      >
+                        {payingOrderId === order._id ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            Redirecting...
+                          </>
+                        ) : (
+                          <>
+                            <CreditCard className="w-4 h-4" />
+                            <span>Pay Now</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {order.status === "pending" && !isPaid && (
                       <button
                         type="button"
                         disabled={cancellingId === order._id}
@@ -259,7 +308,7 @@ export default function CustomerDashboardClient() {
                   </div>
                 </div>
 
-                {/* Live Delivery Progress Bar (Shown for non-cancelled orders) */}
+                {/* Live Delivery Progress Bar */}
                 {order.status !== "cancelled" && (
                   <ul className="steps steps-horizontal w-full text-xs pt-2 border-t border-base-300">
                     <li
