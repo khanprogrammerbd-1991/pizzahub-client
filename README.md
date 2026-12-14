@@ -4,7 +4,7 @@ PizzaHub is a full-stack food ordering and multi-vendor restaurant management pl
 
 ## Live Links
 - **Frontend (Client):** https://your-client-name.vercel.app
-- **Backend (API Server):** https://your-server-name.vercel.app
+- **Backend (API Server):** https://pizzahub-server-mocha.vercel.app/
 
 ## Core Features
 - **Role-Based Access Control (RBAC):** Dedicated experiences for **Customers**, **Vendors**, and **Admins** secured via Better Auth EdDSA/Ed25519 asymmetric JWTs (`JWKS`) and live account moderation checks.
