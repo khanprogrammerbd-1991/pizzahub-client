@@ -7,6 +7,8 @@ import {
   CheckCircle,
   DollarSign,
   Loader2,
+  Mail,
+  MailOpen,
   Pizza,
   Search,
   ShieldAlert,
@@ -32,24 +34,32 @@ export default function AdminDashboardClient() {
   const [users, setUsers] = useState([]);
   const [orders, setOrders] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
+  const [messages, setMessages] = useState([]);
+
+  // User Search & Role Filter
   const [userSearch, setUserSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
 
   const loadAdminData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [statsRes, usersRes, ordersRes, menuRes] = await Promise.all([
-        secureFetch("/api/admin/stats"),
-        secureFetch("/api/admin/users"),
-        secureFetch("/api/orders/admin/all"),
-        secureFetch("/api/admin/menu"),
-      ]);
+      const [statsRes, usersRes, ordersRes, menuRes, messagesRes] =
+        await Promise.all([
+          secureFetch("/api/admin/stats"),
+          secureFetch("/api/admin/users"),
+          secureFetch("/api/orders/admin/all"),
+          secureFetch("/api/admin/menu"),
+          secureFetch("/api/admin/messages"),
+        ]);
 
       setStats(statsRes.data || {});
       setUsers(usersRes.data || []);
       setOrders(ordersRes.data || []);
       setMenuItems(menuRes.data || []);
+      setMessages(messagesRes.data || []);
     } catch (err) {
       toast.error(err.message || "Failed to load admin console.");
     } finally {
@@ -58,7 +68,11 @@ export default function AdminDashboardClient() {
   }, []);
 
   useEffect(() => {
-    loadAdminData();
+    const timeoutId = setTimeout(() => {
+      loadAdminData();
+    }, 0);
+
+    return () => clearTimeout(timeoutId);
   }, [loadAdminData]);
 
   const handleToggleBlock = async (user) => {
@@ -111,15 +125,37 @@ export default function AdminDashboardClient() {
     }
   };
 
+  const handleMarkMessageRead = async (messageId) => {
+    setBusyId(messageId);
+    try {
+      const res = await secureFetch(`/api/admin/messages/${messageId}/read`, {
+        method: "PATCH",
+      });
+      toast.success(res.message);
+      loadAdminData();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusyId("");
+    }
+  };
+
   const filteredUsers = users.filter((u) => {
+    const matchesRole = roleFilter === "all" || u.role === roleFilter;
     const q = userSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
+    if (!q) return matchesRole;
+
+    const matchesQuery =
       u.name?.toLowerCase().includes(q) ||
       u.email?.toLowerCase().includes(q) ||
-      u.role?.toLowerCase().includes(q)
-    );
+      u.businessName?.toLowerCase().includes(q);
+
+    return matchesRole && matchesQuery;
   });
+
+  const unreadMessagesCount = messages.filter(
+    (m) => m.status === "unread"
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -180,7 +216,10 @@ export default function AdminDashboardClient() {
       </div>
 
       {/* Admin Tabs */}
-      <div role="tablist" className="tabs tabs-boxed bg-base-200 p-1.5 w-fit">
+      <div
+        role="tablist"
+        className="tabs tabs-boxed bg-base-200 p-1.5 flex flex-wrap w-fit gap-1"
+      >
         <button
           type="button"
           role="tab"
@@ -222,6 +261,25 @@ export default function AdminDashboardClient() {
           <Pizza className="w-4 h-4" />
           Moderate Menu ({menuItems.length})
         </button>
+
+        <button
+          type="button"
+          role="tab"
+          onClick={() => setActiveTab("messages")}
+          className={`tab font-bold gap-1.5 ${
+            activeTab === "messages"
+              ? "tab-active !bg-primary !text-primary-content"
+              : ""
+          }`}
+        >
+          <Mail className="w-4 h-4" />
+          Support Inbox ({messages.length})
+          {unreadMessagesCount > 0 && (
+            <span className="badge badge-warning badge-xs font-extrabold">
+              {unreadMessagesCount}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Tab Content */}
@@ -231,16 +289,30 @@ export default function AdminDashboardClient() {
         </div>
       ) : activeTab === "users" ? (
         <div className="space-y-4">
-          {/* Search Users */}
-          <div className="relative max-w-md">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/50" />
-            <input
-              type="text"
-              placeholder="Search users by name, email, or role..."
-              value={userSearch}
-              onChange={(e) => setUserSearch(e.target.value)}
-              className="input input-bordered w-full pl-10 bg-base-200"
-            />
+          {/* Search + Role Filter Toolbar */}
+          <div className="flex flex-col sm:flex-row gap-3 max-w-2xl">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/50" />
+              <input
+                type="text"
+                placeholder="Search by name, email, or store..."
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                className="input input-bordered w-full pl-10 bg-base-200"
+              />
+            </div>
+
+            <select
+              aria-label="Filter users by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="select select-bordered bg-base-200 sm:w-48 font-semibold"
+            >
+              <option value="all">All Roles ({users.length})</option>
+              <option value="customer">Customers</option>
+              <option value="vendor">Vendors</option>
+              <option value="admin">Admins</option>
+            </select>
           </div>
 
           <div className="overflow-x-auto card bg-base-200 border border-base-300">
@@ -350,6 +422,7 @@ export default function AdminDashboardClient() {
                 <th>Customer</th>
                 <th>Kitchen</th>
                 <th>Total</th>
+                <th>Payment</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -370,6 +443,17 @@ export default function AdminDashboardClient() {
                     ${Number(o.totalPrice || 0).toFixed(2)}
                   </td>
                   <td>
+                    <span
+                      className={`badge badge-xs font-bold uppercase ${
+                        o.paymentStatus === "paid"
+                          ? "badge-accent"
+                          : "badge-ghost"
+                      }`}
+                    >
+                      {o.paymentStatus || "unpaid"}
+                    </span>
+                  </td>
+                  <td>
                     <span className="badge badge-outline badge-sm uppercase font-semibold">
                       {o.status.replaceAll("_", " ")}
                     </span>
@@ -379,7 +463,7 @@ export default function AdminDashboardClient() {
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : activeTab === "menu" ? (
         <div className="overflow-x-auto card bg-base-200 border border-base-300">
           <table className="table table-zebra">
             <thead>
@@ -418,6 +502,68 @@ export default function AdminDashboardClient() {
               ))}
             </tbody>
           </table>
+        </div>
+      ) : (
+        /* Support Inbox Tab */
+        <div className="space-y-4">
+          {messages.length === 0 ? (
+            <div className="card bg-base-200 border border-base-300 p-10 text-center space-y-2">
+              <MailOpen className="w-10 h-10 text-primary/60 mx-auto" />
+              <h3 className="text-lg font-bold">Support Inbox Is Empty</h3>
+              <p className="text-sm text-base-content/70">
+                Messages submitted via the /contact form will appear here.
+              </p>
+            </div>
+          ) : (
+            messages.map((msg) => {
+              const isUnread = msg.status === "unread";
+              return (
+                <article
+                  key={msg._id}
+                  className={`card border p-5 space-y-2.5 ${
+                    isUnread
+                      ? "bg-base-200 border-primary/40 shadow-sm"
+                      : "bg-base-200/60 border-base-300"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-extrabold text-base">
+                        {msg.name}
+                      </span>
+                      <span className="text-xs text-base-content/70">
+                        ({msg.email})
+                      </span>
+                      <span className="badge badge-secondary badge-outline badge-sm">
+                        {msg.subject}
+                      </span>
+                      {isUnread && (
+                        <span className="badge badge-warning badge-xs font-bold uppercase">
+                          New
+                        </span>
+                      )}
+                    </div>
+
+                    {isUnread && (
+                      <button
+                        type="button"
+                        disabled={busyId === msg._id}
+                        onClick={() => handleMarkMessageRead(msg._id)}
+                        className="btn btn-outline btn-xs gap-1"
+                      >
+                        <MailOpen className="w-3.5 h-3.5" />
+                        <span>Mark Read</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-sm text-base-content/85 leading-relaxed">
+                    {msg.message}
+                  </p>
+                </article>
+              );
+            })
+          )}
         </div>
       )}
     </div>
